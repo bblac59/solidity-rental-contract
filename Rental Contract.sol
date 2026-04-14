@@ -4,7 +4,7 @@ pragma solidity ^0.8.0;
 contract RentalContract {
 
     // Contract owner
-    address public owner;
+    address payable public owner;
 
     // State variables
     address public tenant;
@@ -18,9 +18,9 @@ contract RentalContract {
     event LeaseEnded(address indexed tenant);
     event OwnershipTransferred(address indexed oldOwner, address indexed newOwner);
 
-    // Constructor to set initial conditions
+    // Constructor
     constructor(uint _rentAmount, uint _depositAmount) {
-        owner = msg.sender;
+        owner = payable(msg.sender);
         rentAmount = _rentAmount;
         depositAmount = _depositAmount;
         isRented = false;
@@ -47,7 +47,7 @@ contract RentalContract {
         _;
     }
 
-    // Function to rent the property
+    // Rent the property (pay deposit)
     function rentProperty() public payable notRented {
         require(msg.value == depositAmount, "Incorrect deposit amount");
 
@@ -57,27 +57,31 @@ contract RentalContract {
         emit PropertyRented(tenant, msg.value);
     }
 
-    // Function to pay rent
+    // Pay rent (FIXED: uses call instead of transfer)
     function payRent() public payable onlyTenant isCurrentlyRented {
         require(msg.value == rentAmount, "Incorrect rent amount");
 
-        payable(owner).transfer(msg.value);
+        (bool sent, ) = owner.call{value: msg.value}("");
+        require(sent, "Failed to send rent");
 
         emit RentPaid(msg.sender, msg.value);
     }
 
-    // Function to end lease
+    // End lease (FIXED: uses call instead of transfer)
     function endLease() public onlyOwner isCurrentlyRented {
-        payable(tenant).transfer(depositAmount);
+        address oldTenant = tenant;
+
+        (bool sent, ) = tenant.call{value: depositAmount}("");
+        require(sent, "Failed to return deposit");
 
         tenant = address(0);
         isRented = false;
 
-        emit LeaseEnded(tenant);
+        emit LeaseEnded(oldTenant);
     }
 
-    // Function to transfer ownership
-    function transferOwnership(address newOwner) public onlyOwner {
+    // Transfer ownership
+    function transferOwnership(address payable newOwner) public onlyOwner {
         require(newOwner != address(0), "Invalid address");
 
         address oldOwner = owner;
